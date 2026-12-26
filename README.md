@@ -2,7 +2,7 @@
 
 Trình quản lý lịch sử sao chép cho macOS.
 
-[**Tải CP-1.20.dmg**](https://github.com/Dongthanhdat3/CopyPasteApp/releases/download/v1.20/CP-1.20.dmg) · macOS 26 trở lên · Apple Silicon
+[**Tải CP-1.21.dmg**](https://github.com/Dongthanhdat3/CopyPasteApp/releases/download/v1.21/CP-1.21.dmg) · macOS 26 trở lên · Apple Silicon
 
 Tìm lại văn bản, bảng, ảnh, video, tệp và liên kết. Ghim những mục cần dùng lại hoặc dán trực tiếp từ bàn phím.
 
@@ -22,8 +22,8 @@ Dùng bộ công cụ Swift có SDK macOS 26 trở lên. Chạy `./build.sh` đ�
 
 ## Kiểm tra bản tải xuống
 
-Chạy `shasum -a 256 CP-1.20.dmg` trong thư mục chứa tệp và so sánh với giá trị dưới đây.
+Chạy `shasum -a 256 CP-1.21.dmg` trong thư mục chứa tệp và so sánh với giá trị dưới đây.
 
 ```
-ac27a8fa174a050866e35cfdb884f72d7ad1aa6e7556d7a19ef13fcaf9bed884
+9cddec75101c583c85bea5106b44de21eec5a55ecb20b9b02c55a36b20b53302
 ```

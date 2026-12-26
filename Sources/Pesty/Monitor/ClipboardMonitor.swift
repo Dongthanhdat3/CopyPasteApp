@@ -261,6 +261,31 @@ final class ClipboardMonitor {
       plainURL.flatMap(URL.init(string:)).flatMap { UTType(filenameExtension: $0.pathExtension) }?
       .conforms(to: .image) == true
     let sharedPage = explicitURL && !(imgTag || imageURL)
+    // Office publishes a TIFF preview alongside selected text. Prefer editable
+    // content from the same copy, even if the user has already switched apps.
+    var selection = rawText
+    var selectionRTF: Data?
+    var preferText = false
+    if !sharedPage, !imageTypes.isEmpty {
+      let officeText = types.contains(.init("com.microsoft.Art--Text-ClipFormat"))
+      let editor = ["com.microsoft.powerpoint", "com.microsoft.word", "com.apple.iwork.keynote",
+                    "com.apple.iwork.pages"].contains(bundleID?.lowercased() ?? "")
+      if officeText || (!imgTag && !imageURL && (editor || types.contains(.rtf))) {
+        let ignored = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
+          .union(CharacterSet(charactersIn: "\u{fffc}\u{200b}\u{feff}"))
+        func hasText(_ string: String?) -> Bool {
+          string?.rangeOfCharacter(from: ignored.inverted) != nil
+        }
+        if !hasText(selection), types.contains(.rtf),
+          let data = rich ?? pasteboard.data(forType: .rtf), data.count <= Self.htmlCaptureLimit,
+          let text = NSAttributedString(rtf: data, documentAttributes: nil)?.string,
+          hasText(text) {
+          selection = text
+          selectionRTF = data
+        }
+        preferText = hasText(selection)
+      }
+    }
     if imageTypes.isEmpty, !sharedPage, rawText?.isEmpty != false, imgTag,
       let markup, let bytes = Self.embeddedImage(markup)
     {
@@ -268,7 +293,7 @@ final class ClipboardMonitor {
       decorate(&item)
       return .bitmap(item, bytes)
     }
-    if !sharedPage, !imageTypes.isEmpty {
+    if !sharedPage, !preferText, !imageTypes.isEmpty {
       for type in imageTypes {
         guard let data = pasteboard.data(forType: type), !data.isEmpty,
           let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -282,10 +307,10 @@ final class ClipboardMonitor {
       if !allowFallback { return .retry }
     }
 
-    let rtf = rich ?? pasteboard.data(forType: .rtf)
+    let rtf = selectionRTF ?? rich ?? pasteboard.data(forType: .rtf)
     var html = rtf == nil ? markup : nil
     if let data = html, data.count > Self.htmlCaptureLimit { html = nil }
-    var value = rawText ?? plainURL
+    var value = selection ?? plainURL
     if value == nil, let rtf {
       value = NSAttributedString(rtf: rtf, documentAttributes: nil)?.string
     }
