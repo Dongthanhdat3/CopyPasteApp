@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>CP</string>
+	<key>CFBundleExecutable</key>
+	<string>CP</string>
+	<key>CFBundleIconFile</key>
+	<string>CP.icns</string>
+	<key>CFBundleIdentifier</key>
+	<string>vn.cp.clipboard</string>
+	<key>CFBundleName</key>
+	<string>CP</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.20</string>
+	<key>CFBundleVersion</key>
+	<string>22</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>CP • Includes Pesty © 2026 Moamen Basel (MIT)</string>
+	<key>NSPasteboardUsageDescription</key>
+	<string>CP lưu các mục bạn sao chép để bạn có thể tìm và dán lại.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>CP lưu ảnh thu nhỏ vùng tài liệu trong cửa sổ trình duyệt khi bạn sao chép liên kết Google Docs, Sheets, Slides, Drive, Canva, Figma hoặc iWork.</string>
+</dict>
+</plist>
