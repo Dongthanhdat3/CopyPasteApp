@@ -16,6 +16,7 @@
 	<string>CP</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
+	<!-- Marketing version shown in the CP release. -->
 	<key>CFBundleShortVersionString</key>
 	<string>1.22</string>
 	<key>CFBundleVersion</key>

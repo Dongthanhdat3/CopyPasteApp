@@ -1,24 +1,28 @@
-# CopyPaste App
+# CopyPaste App · CP 1.22
 
-Trình quản lý lịch sử sao chép cho macOS.
+CP lưu lịch sử sao chép trên Mac để bạn có thể lấy lại nội dung đã chép trước đó ngay trong ứng dụng đang dùng. Khi soạn báo cáo, bạn có thể chép một bảng từ Excel, vài ảnh từ Finder và đường dẫn tài liệu, rồi mở CP trong Word để chọn những mục cần dán.
+
+## Tìm và sắp xếp nội dung
+
+- Mở bảng bằng phím tắt hoặc từ thanh menu. Tìm theo từ khóa, lọc theo ứng dụng nguồn hoặc chọn loại nội dung như văn bản, văn bản định dạng, bảng, liên kết, ảnh, video và tệp.
+- Nhận diện tài liệu qua tên và ảnh xem trước. CP dùng Quick Look cho tệp được hỗ trợ trong Finder. Với Google Docs, Sheets, Slides và Canva, CP có thể lấy ảnh từ tab đang mở khi xác định được đúng tài liệu và có quyền ghi màn hình.
+- Ghim các mục thường dùng vào bảng riêng, đổi tên thẻ và kéo thả để sắp xếp. Bạn cũng có thể xem trước, chỉnh sửa văn bản và chia sẻ nội dung.
+
+## Dán vào ứng dụng đang dùng
+
+Chọn một thẻ bằng phím mũi tên rồi nhấn Return. Để chọn nhiều mục rời nhau, giữ ⌘ khi bấm từng thẻ. Giữ Shift để chọn một dải. Bạn cũng có thể dùng phím tắt đánh số trên thẻ để dán nhanh.
+
+CP giữ thứ tự các mục đã chọn, hỗ trợ dán nhiều ảnh riêng trong Word và chuyển cả nhóm tệp từ Finder. Ứng dụng đích quyết định định dạng được nhận. Với văn bản, bạn có thể giữ định dạng gốc, dán chữ thuần, làm sạch định dạng hoặc chuyển sang Markdown.
+
+## Lịch sử và quyền riêng tư
+
+- Chọn giới hạn lịch sử, loại trừ ứng dụng nhạy cảm, tạm dừng ghi nhận hoặc bỏ qua nội dung tạm thời.
+- Bật giữ bản sao ảnh và video từ Finder nếu bạn cần dán lại sau khi tệp gốc bị di chuyển. Có thể nhận nội dung từ thiết bị Apple ở gần và bật đồng bộ lịch sử qua iCloud Drive.
+- Quyền Trợ năng cho phép CP dán trực tiếp. Khi chưa cấp quyền, dùng ⌘V trong ứng dụng đích.
+
+Trong Cài đặt, bạn có thể đổi phím tắt, màu thẻ, nền Liquid Glass, âm thanh và tùy chọn mở khi đăng nhập.
 
 [**Tải CP-1.22.dmg**](https://github.com/Dongthanhdat3/CopyPasteApp/releases/download/v1.22/CP-1.22.dmg) · macOS 26 trở lên · Apple Silicon
-
-Tìm lại văn bản, bảng, ảnh, video, tệp và liên kết. Ghim những mục cần dùng lại hoặc dán trực tiếp từ bàn phím.
-
-- **Tệp trong Finder** dùng Quick Look để xem nội dung khi định dạng hỗ trợ.
-- **Tài liệu trên web** có thể hiện trang Docs, bảng Sheets hoặc bìa Slides và Canva. Mở đúng tab, đợi nội dung hiện ra rồi sao chép địa chỉ. Nếu trang có hộp thoại che nội dung, hãy đóng hộp thoại rồi chép lại.
-- **Quyền riêng tư**. Trợ năng hỗ trợ đối chiếu tab và dán. Quyền Ghi màn hình cho phép CP lấy vùng tài liệu từ cửa sổ đã đối chiếu. Ảnh thu nhỏ tài liệu được lưu cục bộ theo lịch sử. Với tệp nhạy cảm, kiểm tra cả tùy chọn giữ bản sao ảnh và video trong phần Quyền riêng tư.
-
-CP phát triển từ [Pesty](https://github.com/momenbasel/pesty). Xem [giấy phép MIT](LICENSE) và [nguồn biểu tượng](Sources/Pesty/SiteIcons/Sources.txt).
-
-## Dán nhiều mục
-
-Mở CP từ ứng dụng đích. Giữ ⌘ và bấm từng thẻ, hoặc giữ Shift để chọn một dải. Nhấn Return, ⌘V hoặc bấm đúp một thẻ đã chọn. Một thẻ chứa nhiều tệp từ Finder cũng có thể dán cả nhóm.
-
-- **Word** nhận các ảnh trong cùng một lần dán và giữ từng ảnh riêng để chỉnh sửa. Với nhóm trên 100 ảnh, vượt 48 MiB dữ liệu ảnh hoặc có định dạng không chuyển được, CP chuyển sang cách dán từng mục khi có Trợ năng.
-- **PowerPoint** có thể đặt nhiều video chồng lên nhau. Bấm vào vùng trống trên slide trước khi dán, rồi kéo video trên cùng sang bên để sắp xếp.
-- Với **Codex**, CP gửi lần lượt từng mục khi đã có quyền Trợ năng. Giữ nguyên ô nhập trong khi dán. Nếu chuyển ứng dụng hoặc sao chép nội dung khác, CP dừng chuỗi dán. Khi thiếu quyền, CP chuyển cả nhóm dưới dạng danh sách tệp. Số mục và định dạng nhận được tùy ứng dụng đích.
 
 ## Cài đặt
 

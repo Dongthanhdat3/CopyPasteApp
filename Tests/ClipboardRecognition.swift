@@ -1,3 +1,4 @@
+// Regression coverage for Office text, embedded pictures and file batches.
 import AppKit
 
 // Compile with AppController.swift and Sources/Pesty/*/*.swift in place of Main.swift.

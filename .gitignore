@@ -1,3 +1,4 @@
+# Local build outputs and environment
 *.app/
 *.dmg
 .DS_Store

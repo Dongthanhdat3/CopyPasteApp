@@ -1,4 +1,5 @@
 #!/bin/bash
+# Build CP 1.22 for Apple Silicon.
 set -euo pipefail
 cd "$(dirname "$0")"
 dest="CP.app/Contents"

@@ -1,3 +1,4 @@
+# CP 1.22 installer layout
 import os
 format='UDZO'
 size='32M'

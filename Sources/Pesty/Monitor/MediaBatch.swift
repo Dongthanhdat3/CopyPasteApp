@@ -1,3 +1,4 @@
+// Paste routing for grouped media and individual history cards.
 import AppKit
 import ImageIO
 import UniformTypeIdentifiers
