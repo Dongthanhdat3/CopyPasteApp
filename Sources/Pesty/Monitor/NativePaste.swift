@@ -34,6 +34,7 @@ final class NativePaste {
     private var lastIDs = [UUID]()
     private var releaseTime: TimeInterval?
     private var targetPID: pid_t = 0
+    private var targetID: String?
     private var consumed = false
     private weak var panel: BarPanel?
     private var host: AppController { .shared }
@@ -78,9 +79,20 @@ final class NativePaste {
     }
 
     private func representations(_ items: [ClipItem]) -> [[NSPasteboard.PasteboardType: Data]] {
-        let steps = ClipComposer.steps(for: items)
+        let steps = MediaBatch.delivery(ClipComposer.steps(for: items), to: targetID, direct: false)
+        // Only offer the picture fragment. A scratch board can synthesize
+        // empty plain text for inline pictures and some editors select that.
+        if steps.count == 1, let clip = steps.first, clip.type == .richText,
+           clip.text == nil, let rtf = clip.rtfData {
+            return [[.rtf: rtf]]
+        }
         if steps.count == 1, let table = steps.first, table.type == .table {
             return [Dictionary(uniqueKeysWithValues: TableClip.formats(table))]
+        }
+        if steps.count == 1, let group = steps.first, group.type == .file, group.fileURLs.count > 1 {
+            let urls = FinderMedia.resolved(group).compactMap { URL(string: $0) }.filter(\.isFileURL)
+            guard urls.count == group.fileURLs.count else { return [] }
+            return urls.map { [.fileURL: Data($0.absoluteString.utf8)] }
         }
         // Keep the most common case entirely in memory on the key path.
         if steps.count == 1, let clip = steps.first, let text = clip.text,
@@ -138,6 +150,7 @@ final class NativePaste {
         guard !selection.isEmpty else { return }
         self.panel = panel
         targetPID = target.processIdentifier
+        targetID = target.bundleIdentifier
         releaseTime = nil
         // Give the physical key back to the field before reordering views,
         // registering temporary commands or touching the clipboard.

@@ -86,14 +86,26 @@ enum PasteService {
             markSource(of: item, on: pasteboard)
             return pasteboard.changeCount
         }
+        if item.type == .file {
+            let urls = FinderMedia.resolved(item).compactMap { URL(string: $0) }.filter(\.isFileURL)
+            guard !urls.isEmpty, urls.count == item.fileURLs.count else { return pasteboard.changeCount }
+            // Declare every URL before publishing the batch. A board-level
+            // text fallback lets an editor choose the first filename instead.
+            let files = urls.map { url in
+                let writer = NSPasteboardItem()
+                writer.setString(url.absoluteString, forType: .fileURL)
+                if urls.count == 1, let name = item.text { writer.setString(name, forType: .string) }
+                writer.setString(item.sourceBundleID ?? packagedBundleID, forType: sourceType)
+                return writer
+            }
+            pasteboard.clearContents()
+            pasteboard.writeObjects(files)
+            return pasteboard.changeCount
+        }
         pasteboard.clearContents()
         switch item.type {
-        case .image:
+        case .image, .file:
             break
-        case .file:
-            let urls = FinderMedia.resolved(item).compactMap { URL(string: $0) }
-            if !urls.isEmpty { pasteboard.writeObjects(urls as [NSURL]) }
-            if let t = item.text { pasteboard.setString(t, forType: .string) }
         case .color:
             if let hex = item.colorHex, let c = NSColor(hex: hex) {
                 pasteboard.writeObjects([c])
@@ -154,6 +166,15 @@ enum PasteService {
                       into targetApp: NSRunningApplication?,
                       monitor: ClipboardMonitor,
                       format: PasteFormat = .original, direct: Bool = false) {
+        if case .original = format, item.type == .file, item.fileURLs.count > 1 {
+            paste([item], into: targetApp, monitor: monitor, direct: direct)
+            return
+        }
+        pasteSingle(item, into: targetApp, monitor: monitor, format: format, direct: direct)
+    }
+
+    private static func pasteSingle(_ item: ClipItem, into targetApp: NSRunningApplication?,
+                                    monitor: ClipboardMonitor, format: PasteFormat = .original, direct: Bool) {
         sequenceGeneration &+= 1
         let previous = NSPasteboard.general.changeCount
         let change = copy(item, format: format)
@@ -188,11 +209,13 @@ enum PasteService {
     /// order. One step is an ordinary paste. Several are written and pasted
     /// one at a time, which is the only delivery every app understands for
     /// text next to images.
-    static func paste(_ steps: [ClipItem],
+    static func paste(_ original: [ClipItem],
                       into targetApp: NSRunningApplication?,
                       monitor: ClipboardMonitor, direct: Bool = false) {
+        let enabled = (direct || Settings.shared.pasteDirectly) && canSendPaste && targetApp?.isTerminated == false
+        let steps = MediaBatch.delivery(original, to: targetApp?.bundleIdentifier, direct: enabled)
         guard steps.count > 1 else {
-            if let only = steps.first { paste(only, into: targetApp, monitor: monitor, direct: direct) }
+            if let only = steps.first { pasteSingle(only, into: targetApp, monitor: monitor, direct: direct) }
             return
         }
         sequenceGeneration &+= 1
@@ -201,7 +224,10 @@ enum PasteService {
         if direct || Settings.shared.pasteDirectly, canSendPaste,
            let target = targetApp, !target.isTerminated {
             target.activate()
-            pasteNext(of: steps[...], into: target, monitor: monitor, generation: sequenceGeneration)
+            let isBatch = MediaBatch.urls(original) != nil
+                && (MediaBatch.isChat(target.bundleIdentifier) || target.bundleIdentifier?.lowercased() == "com.microsoft.word")
+            pasteNext(of: steps[...], into: target, monitor: monitor, generation: sequenceGeneration,
+                      original: isBatch ? original : nil)
             return
         }
         #endif
@@ -224,18 +250,19 @@ enum PasteService {
     private static func pasteNext(of steps: ArraySlice<ClipItem>,
                                   into app: NSRunningApplication,
                                   monitor: ClipboardMonitor,
-                                  generation: Int) {
+                                  generation: Int, original: [ClipItem]?) {
         guard generation == sequenceGeneration, !app.isTerminated,
               let step = steps.first else { return }
         let rest = steps.dropFirst()
         let previousChange = NSPasteboard.general.changeCount
-        let change = copy(step)
+        let change = (original == nil ? nil : MediaBatch.writeAttachment(step, to: .general)) ?? copy(step)
         monitor.suppressUntilChangeCount = change
         // A step that wrote nothing (its image file is gone) must not send
         // Command-V: the previous clip is still on the pasteboard and would
         // be pasted a second time.
         guard change != previousChange else {
-            pasteNext(of: rest, into: app, monitor: monitor, generation: generation)
+            if original != nil { NSSound.beep(); return }
+            pasteNext(of: rest, into: app, monitor: monitor, generation: generation, original: original)
             return
         }
         // Checked before every step, not just the first: if the user has
@@ -245,10 +272,17 @@ enum PasteService {
             guard generation == sequenceGeneration, NSPasteboard.general.changeCount == change else { return }
             sendCommandV(to: app)
             if rest.isEmpty && Settings.shared.playSound { ClipSound.paste.play() }
-            guard !rest.isEmpty else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + sequenceInterval) {
-                guard NSPasteboard.general.changeCount == change, app.isActive else { return }
-                pasteNext(of: rest, into: app, monitor: monitor, generation: generation)
+            guard !rest.isEmpty || original != nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (original == nil ? sequenceInterval : 0.65)) {
+                guard sequenceGeneration == generation, NSPasteboard.general.changeCount == change,
+                      app.isActive, !app.isTerminated,
+                      NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
+                      !(NSApp.keyWindow is BarPanel) else { return }
+                if rest.isEmpty, let original {
+                    monitor.suppressUntilChangeCount = copy(MediaBatch.delivery(original, to: app.bundleIdentifier, direct: false))
+                    return
+                }
+                pasteNext(of: rest, into: app, monitor: monitor, generation: generation, original: original)
             }
         }
     }

@@ -85,7 +85,7 @@ struct ClipCardView: View {
       ClipCardInteractions(
         select: {
           AppController.shared.focusCards()
-          store.select(item.id)
+          if !store.multiSelectedIDs.contains(item.id) { store.select(item.id) }
         },
         extendSelection: {
           AppController.shared.focusCards()
@@ -96,7 +96,7 @@ struct ClipCardView: View {
           store.toggleSelection(item.id)
           AppController.shared.nativePaste.selectionChanged()
         },
-        paste: { AppController.shared.pasteItem(item) })
+        paste: { AppController.shared.pasteSelection(containing: item) })
     )
     .modifier(CardReorder(item:item))
     .contextMenu { menu }

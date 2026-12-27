@@ -22,8 +22,7 @@ import Carbon.HIToolbox
   private var ticket = 0
   private var lastPress: TimeInterval = -1
   private var held = false
-  private var lastBound: TimeInterval = 0
-  private var maintenance: Timer?
+  private var releaseCheck: Timer?
   @Published private(set) var unavailable = false
   var onTrigger: (() -> Void)?
   var onAuxiliary: ((UInt16) -> Void)?
@@ -63,24 +62,44 @@ import Carbon.HIToolbox
           guard key.signature == owner.signature, key.id == owner.liveID, owner.ref != nil else {
             return OSStatus(eventNotHandledErr)
           }
-          if !press {
-            owner.held = false
-            return noErr
-          }
-          let now = ProcessInfo.processInfo.systemUptime
-          let repeated = owner.held && now - owner.lastPress < 0.85
-          owner.held = true
-          owner.lastPress = now
-          if !repeated {
-            let combo = owner.current
-            DispatchQueue.main.async { [weak owner] in
-              guard let owner, owner.desired == combo, owner.ref != nil else { return }
-              owner.onTrigger?()
-            }
-          }
+          owner.receive(press: press)
           return noErr
         }
       }, 2, &events, Unmanaged.passUnretained(self).toOpaque(), &handler) == noErr
+  }
+  // A menu, focus change or sleep can swallow the Carbon release. Only
+  // check the registered key while its chord is down. Never listen to
+  // unrelated keystrokes or leave an idle polling timer running.
+  private func release() {
+    held = false
+    releaseCheck?.invalidate()
+    releaseCheck = nil
+  }
+  func receive(press: Bool) {
+    guard press else { release(); return }
+    guard !held, let combo = current, desired == combo, ref != nil else { return }
+    held = true
+    lastPress = ProcessInfo.processInfo.systemUptime
+    let id = liveID
+    let clock = Timer(timeInterval: 0.04, repeats: true) { [weak self] clock in
+      MainActor.assumeIsolated {
+        guard let self, self.liveID == id else { clock.invalidate(); return }
+        let flags = NSEvent.modifierFlags
+        if !CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(combo.code))
+          || (combo.mods & cmdKey != 0 && !flags.contains(.command))
+          || (combo.mods & optionKey != 0 && !flags.contains(.option))
+          || (combo.mods & controlKey != 0 && !flags.contains(.control))
+          || (combo.mods & shiftKey != 0 && !flags.contains(.shift)) {
+          self.release()
+        }
+      }
+    }
+    releaseCheck = clock
+    RunLoop.main.add(clock, forMode: .common)
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.liveID == id, self.desired == combo, self.ref != nil else { return }
+      self.onTrigger?()
+    }
   }
   private func cancelRetry() {
     ticket &+= 1
@@ -92,10 +111,10 @@ import Carbon.HIToolbox
     ref = nil
     current = nil
     liveID = 0
-    held = false
+    release()
   }
   private func bind(_ combo: Combo) -> Bool {
-    guard install(), let code = UInt32(exactly: combo.code), let flags = UInt32(exactly: combo.mods)
+    guard install(), let code = UInt32(exactly: combo.code), code <= UInt16.max, let flags = UInt32(exactly: combo.mods)
     else { return false }
     if ref != nil && current == combo { return true }
     sequence &+= 1
@@ -108,7 +127,6 @@ import Carbon.HIToolbox
     clear()
     ref = next
     current = combo
-    lastBound = ProcessInfo.processInfo.systemUptime
     liveID = sequence
     return true
   }
@@ -121,7 +139,6 @@ import Carbon.HIToolbox
     guard bind(combo) else { return false }
     cancelRetry()
     desired = combo
-    watchRegistration()
     unavailable = false
     return true
   }
@@ -133,25 +150,7 @@ import Carbon.HIToolbox
       unavailable = false
       return
     }
-    watchRegistration()
     attempt(0)
-  }
-  private func watchRegistration() {
-    guard maintenance == nil else { return }
-    // Carbon offers no query for a registration the window server discarded.
-    // Keep a single low-frequency timer and avoid re-registering in mid-chord.
-    let timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-      MainActor.assumeIsolated {
-        guard let self, self.desired != nil, self.retry == nil else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        if self.held && now - self.lastPress > 1 { self.held = false }
-        guard !self.held, now - max(self.lastPress, self.lastBound) >= 300,
-              NSEvent.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return }
-        self.renew()
-      }
-    }
-    timer.tolerance = 10
-    maintenance = timer
   }
   private func attempt(_ step: Int) {
     guard let desired else { return }
@@ -164,21 +163,30 @@ import Carbon.HIToolbox
     let stamp = ticket
     let work = DispatchWorkItem { [weak self] in
       guard let self, self.ticket == stamp else { return }
-      self.attempt(min(6, step + 1))
+      self.attempt(min(3, step + 1))
     }
     retry = work
     DispatchQueue.main.asyncAfter(
-      deadline: .now() + [0.3, 0.8, 2, 5, 10, 20, 45][step], execute: work)
+      deadline: .now() + [0.15, 0.4, 1, 3][step], execute: work)
   }
   @objc func renew() {
     guard desired != nil else { return }
     cancelRetry()
     let stamp = ticket
-    // Coalesce wake, unlock, and monitor notifications. Keep the working
-    // binding live while the window server is changing sessions.
+    let observed = lastPress
+    // Only renew after a real session change. A press after the notification
+    // proves the registration survived and must not be interrupted.
     let work = DispatchWorkItem { [weak self] in
       guard let self, self.ticket == stamp else { return }
-      self.clear()
+      self.retry = nil
+      if self.ref != nil && self.current == self.desired {
+        guard !self.held, self.lastPress == observed else { return }
+        guard NSEvent.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty else {
+          self.renew()
+          return
+        }
+        self.clear()
+      }
       self.attempt(0)
     }
     retry = work
@@ -187,8 +195,6 @@ import Carbon.HIToolbox
   func reset() {
     cancelRetry()
     desired = nil
-    maintenance?.invalidate()
-    maintenance = nil
     clear()
     unavailable = false
     if let handler {

@@ -39,10 +39,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self, selector: #selector(appActivated(_:)),
             name: NSWorkspace.didActivateApplicationNotification, object: nil)
 
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(systemDidWake),
-            name: NSWorkspace.didWakeNotification, object: nil)
-
         NotificationCenter.default.addObserver(
             self, selector: #selector(screenParametersChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -55,7 +51,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         HotKeyCenter.shared.onTrigger = { [weak self] in self?.toggleBar() }
         HotKeyCenter.shared.start()
         for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.willSleepNotification] {
-            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(systemDidWake), name: name, object: nil)
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(sessionWillSuspend), name: name, object: nil)
         }
 
         setMenuBarIconVisible(Settings.shared.showMenuBarIcon)
@@ -347,7 +343,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func toggleBar() {
-        if let bar = barController, bar.isOnScreen, bar.hasCurrentGeometry, bar.window?.occlusionState.contains(.visible) == true {
+        if barController?.shouldDismissForShortcut == true {
             hideBar()
         } else {
             if barController?.isPresented == true {
@@ -359,9 +355,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    /// A sleep cycle can strand the bar mid-transition and can drop the Carbon hotkey.
-    /// Reset both rather than trying to reason about what survived.
-    @objc private func systemDidWake() {
+    /// Close before sleep or lock. A late wake notification must not close a newly opened bar.
+    @objc private func sessionWillSuspend() {
         nativePaste.finish(restoreFocus: false)
         barController?.forceHide()
         endPasteSession()
@@ -369,17 +364,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// Docking, undocking, and resolution changes can leave the bar sized for a screen
-    /// that no longer exists. Drop it so the next open re-measures.
+    /// that no longer exists. Reposition the open panel without dismissing it.
     ///
     /// This deliberately does NOT re-register the hotkey. That notification also fires
     /// for things as minor as a colour-profile change, and a transient
     /// RegisterEventHotKey failure during display churn would leave the app with no
     /// hotkey at all until the next relaunch - the exact bug this is meant to fix.
     @objc private func screenParametersChanged() {
-        guard let bar=barController, bar.isPresented, !bar.isOnScreen || !bar.hasCurrentGeometry else {return}
-        nativePaste.finish(restoreFocus: false)
-        barController?.forceHide()
-        endPasteSession()
+        guard let bar = barController, bar.isPresented, !bar.hasCurrentGeometry,
+              !NSScreen.screens.isEmpty, !nativePaste.active else { return }
+        bar.show(immediate: true)
     }
 
     func focusCards() {
@@ -546,17 +540,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Only confirm successful writes. A missing image must not promote
     /// the clip or play the sound for the previous pasteboard contents.
     func copyItems(_ items: [ClipItem]) {
-        guard let first = items.first else { return }
+        guard !items.isEmpty else { return }
         let target = pasteTarget
         returnToTarget()
         let previousChange = NSPasteboard.general.changeCount
-        let change = items.count == 1
-            ? PasteService.copy(first)
-            : PasteService.copy(ClipComposer.steps(for: items))
+        let steps = items.count == 1 ? items : ClipComposer.steps(for: items)
+        let change = PasteService.copy(MediaBatch.delivery(steps, to: target?.bundleIdentifier, direct: false))
         target?.activate()
         guard change != previousChange else { NSSound.beep(); return }
         monitor.suppressUntilChangeCount = change
-        if items.count == 1 { store.promoteCopiedItem(first) }
+        if items.count == 1 { store.promoteCopiedItem(items[0]) }
         else { store.promoteCopiedItems(items) }
         confirmCopy(count: items.count)
     }

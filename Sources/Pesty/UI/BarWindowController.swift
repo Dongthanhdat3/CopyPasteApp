@@ -153,6 +153,13 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
     var hasCurrentGeometry: Bool {
         NSScreen.screens.contains { $0.visibleFrame == targetVisibleFrame }
     }
+    var shouldDismissForShortcut: Bool {
+        guard isOnScreen, hasCurrentGeometry, let panel = window else { return false }
+        // Occlusion updates can trail an animation by a run-loop turn.
+        if case .showing = phase { return true }
+        return panel.occlusionState.contains(.visible) &&
+            (panel.isKeyWindow || AppController.shared.nativePaste.active || !Settings.shared.hideOnClickOutside)
+    }
     var isOnScreen:Bool {
         guard isPresented,let panel=window, panel.isVisible, panel.isOnActiveSpace,
               !panel.isMiniaturized, panel.alphaValue > 0.01,
@@ -226,7 +233,6 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
             if !panel.isKeyWindow {panel.makeKeyAndOrderFront(nil)}
             return
         }
-        let originalFront = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let finish: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
             self.settle(token) {
@@ -238,8 +244,8 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
                 // on the first orderFront. Respect an intentional outside click.
                 if panel.isVisible, !panel.isKeyWindow, !AppController.shared.nativePaste.active,
                    !AppController.shared.suppressAutoHide {
-                    if Settings.shared.hideOnClickOutside && (NSEvent.pressedMouseButtons != 0 ||
-                       NSWorkspace.shared.frontmostApplication?.processIdentifier != originalFront) {
+                    if Settings.shared.hideOnClickOutside && NSEvent.pressedMouseButtons != 0 &&
+                       !panel.frame.contains(NSEvent.mouseLocation) {
                         AppController.shared.hideBar()
                     } else {
                         panel.makeKeyAndOrderFront(nil)
