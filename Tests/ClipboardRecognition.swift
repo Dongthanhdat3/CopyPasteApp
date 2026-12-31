@@ -1,7 +1,6 @@
-// Regression coverage for Office text, embedded pictures and file batches.
 import AppKit
 
-// Compile with AppController.swift and Sources/Pesty/*/*.swift in place of Main.swift.
+// Compile with AppController.swift and Sources/Stash/*/*.swift in place of Main.swift.
 // No system clipboard writes. Each sample uses its own isolated pasteboard.
 @main struct ClipboardRecognition {
   @MainActor static func main() {
@@ -68,9 +67,9 @@ import AppKit
     for name in ["org.blenderfoundation.blender", "com.wondershare.filmoramacos"] {
       board.clearContents()
       board.setString(name, forType: .init("org.nspasteboard.source"))
-      board.setString("CP sample", forType: .string)
+      board.setString("Sixtwo Stash sample", forType: .string)
       let value = monitor.makeItem()
-      precondition(value?.text == "CP sample" && value?.sourceBundleID == name)
+      precondition(value?.text == "Sixtwo Stash sample" && value?.sourceBundleID == name)
       print("text capture", name, "OK")
     }
     func files(_ urls: [URL]) -> ClipItem { ClipItem(type: .file, fileURLs: urls.map(\.absoluteString)) }

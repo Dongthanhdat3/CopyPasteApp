@@ -5,22 +5,21 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>CP</string>
+	<string>Sixtwo Stash</string>
 	<key>CFBundleExecutable</key>
-	<string>CP</string>
+	<string>Sixtwo Stash</string>
 	<key>CFBundleIconFile</key>
-	<string>CP.icns</string>
+	<string>Sixtwo Stash.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>vn.cp.clipboard</string>
 	<key>CFBundleName</key>
-	<string>CP</string>
+	<string>Sixtwo Stash</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
-	<!-- Marketing version shown in the CP release. -->
 	<key>CFBundleShortVersionString</key>
-	<string>1.22</string>
+	<string>1.31</string>
 	<key>CFBundleVersion</key>
-	<string>24</string>
+	<string>33</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
 	<key>LSUIElement</key>
@@ -28,10 +27,10 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>CP • Includes Pesty © 2026 Moamen Basel (MIT)</string>
+	<string>Sixtwo Stash • Third-party notices in Resources/LICENSE.txt</string>
 	<key>NSPasteboardUsageDescription</key>
-	<string>CP lưu các mục bạn sao chép để bạn có thể tìm và dán lại.</string>
+	<string>Sixtwo Stash lưu các mục bạn sao chép để bạn có thể tìm và dán lại.</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>CP lưu ảnh thu nhỏ vùng tài liệu trong cửa sổ trình duyệt khi bạn sao chép liên kết Google Docs, Sheets, Slides, Drive, Canva, Figma hoặc iWork.</string>
+	<string>Sixtwo Stash lưu ảnh thu nhỏ vùng tài liệu trong cửa sổ trình duyệt khi bạn sao chép liên kết tệp hoặc dự án, chẳng hạn Canva, Google Forms và Adobe.</string>
 </dict>
 </plist>
