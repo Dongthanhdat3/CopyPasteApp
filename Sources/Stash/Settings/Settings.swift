@@ -317,21 +317,21 @@ final class Settings {
     var panelEdge: PanelEdge = .bottom {
         didSet { if isLoaded { d.set(panelEdge.rawValue, forKey: "panelEdge") } }
     }
-    private var cardWidthOffset = 0.0 {
-        didSet { if isLoaded { d.set(cardWidthOffset, forKey: "cardWidthOffset") } }
-    }
-    private var proportionalWidth: Double { (228 + (barHeight - 360) * 0.8).rounded() }
     var cardWidth: Double {
-        get { min(560, max(180, proportionalWidth + cardWidthOffset)) }
-        set { cardWidthOffset = min(560, max(180, newValue.rounded())) - proportionalWidth }
+        didSet {
+            guard isLoaded else { return }
+            let width = BarResizeGeometry.normalizedCardWidth(cardWidth)
+            if width != cardWidth { cardWidth = width }
+            d.set(width, forKey: "cardWidth")
+        }
     }
 
     var barHeight: Double {
         didSet {
             guard isLoaded else { return }
-            let normalized = BarResizeGeometry.normalizedPersistedHeight(barHeight)
-            if normalized != barHeight { barHeight = normalized; return }
-            d.set(barHeight, forKey: Keys.barHeight)
+            let height = BarResizeGeometry.normalizedPersistedHeight(barHeight)
+            if height != barHeight { barHeight = height }
+            d.set(height, forKey: Keys.barHeight)
         }
     }
 
@@ -386,7 +386,7 @@ final class Settings {
             Keys.glassTransparency: 65.0,
             Keys.deletePermanently: false,
             Keys.ignoredSourceAppBundleIDs: ["com.apple.Passwords","com.1password.1password","com.bitwarden.desktop","com.agilebits.onepassword7"],
-            Keys.barHeight: 360.0,
+            Keys.barHeight: BarResizeGeometry.defaultHeight,
             Keys.showMenuBarIcon: true,
             Keys.onboarded: false,
             Keys.iCloudSync: false,
@@ -416,7 +416,14 @@ final class Settings {
         let normalizedBarHeight = BarResizeGeometry.normalizedPersistedHeight(storedBarHeight)
         barHeight = normalizedBarHeight
         panelEdge = PanelEdge(rawValue: d.string(forKey: "panelEdge") ?? "") ?? .bottom
-        cardWidthOffset = d.double(forKey: "cardWidthOffset")
+        if d.object(forKey: "cardWidth") != nil {
+            cardWidth = BarResizeGeometry.normalizedCardWidth(d.double(forKey: "cardWidth"))
+        } else {
+            let migratedWidth = BarResizeGeometry.legacyWidth(height: normalizedBarHeight,
+                                                      offset: d.double(forKey: "cardWidthOffset"))
+            cardWidth = migratedWidth
+            d.set(migratedWidth, forKey: "cardWidth")
+        }
         showMenuBarIcon = d.bool(forKey: Keys.showMenuBarIcon)
         onboarded = d.bool(forKey: Keys.onboarded)
         iCloudSync = d.bool(forKey: Keys.iCloudSync)

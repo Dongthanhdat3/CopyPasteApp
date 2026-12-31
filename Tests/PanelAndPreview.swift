@@ -95,7 +95,7 @@ import SwiftUI
         for edge in PanelEdge.allCases {
             let f = edge.frame(height:370,cardWidth:250,in:screen)
             precondition(screen.contains(f))
-            precondition(edge.vertical ? f.height == screen.height && f.width == 318 : f.width == screen.width && f.height == 370)
+            precondition(edge.vertical ? f.height == screen.height && f.width == 282 : f.width == screen.width && f.height == 370)
             precondition(edge == .top || edge == .right ? f.maxX == screen.maxX && f.maxY == screen.maxY : f.minX == screen.minX && f.minY == screen.minY)
             precondition(edge.hidden(f) != f)
         }
@@ -106,9 +106,18 @@ import SwiftUI
         precondition(ClipboardStore.localBase.path.hasPrefix(path+"/") && !Settings.shared.iCloudSync)
         let store = ClipboardStore.shared
         precondition(store.history.isEmpty)
-        for i in (1...6).reversed() { store.addCaptured(ClipItem(type:.text,text:"Clip \(i)")) }
+        store.addCaptured(ClipItem(type: .table, text: "A\tB\n1\t2"))
+        store.addCaptured(ClipItem(type: .file, fileURLs: ["file:///tmp/stash-test-missing.txt"]))
+        store.addCaptured(ClipItem(type: .richText, text: String(repeating: "Sixtwo Stash. ", count: 50)))
+        for i in (1...3).reversed() { store.addCaptured(ClipItem(type:.text,text:"Clip \(i)")) }
         precondition(store.stripItems.first?.text == "Clip 1")
-        Settings.shared.barHeight = 340
+        let settings = Settings.shared
+        precondition(BarResizeGeometry.defaultHeight == 360 && BarResizeGeometry.defaultWidth == 228)
+        precondition(BarResizeGeometry.legacyWidth(height: 360, offset: 0) == 228)
+        settings.cardWidth = 228
+        precondition(BarResizeGeometry.legacyWidth(height: 330, offset: 56) == 260)
+        precondition(BarResizeGeometry.legacyWidth(height: 330, offset: -80) == 180)
+        settings.barHeight = 340
         Settings.shared.liquidGlass = true
         for edge in PanelEdge.allCases {
             Settings.shared.panelEdge = edge
@@ -118,10 +127,83 @@ import SwiftUI
             let panel = controller.window!
             let view = panel.contentView!
             precondition(panel.frame == edge.frame(height:340,cardWidth:Settings.shared.cardWidth,in:panel.screen!.visibleFrame))
-            let rep = view.bitmapImageRepForCachingDisplay(in:view.bounds)!
-            view.cacheDisplay(in:view.bounds,to:rep)
-            try! rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:edge.rawValue+".png"))
+            let screen = panel.screen!.visibleFrame
+            func pump() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.12)) }
+            func snapshot(_ suffix: String) {
+                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try! rep.representation(using: .png, properties: [:])!
+                    .write(to: URL(fileURLWithPath: edge.rawValue + suffix + ".png"))
+            }
+            func drag(_ delta: CGFloat, cancel: Bool = false) {
+                let original = panel.frame
+                var start = CGPoint(x: original.midX, y: original.midY)
+                var movement = CGPoint.zero
+                switch edge {
+                case .top: start.y = original.minY + 4; movement.y = -delta
+                case .bottom: start.y = original.maxY - 4; movement.y = delta
+                case .left: start.x = original.maxX - 4; movement.x = delta
+                case .right: start.x = original.minX + 4; movement.x = -delta
+                }
+                func send(_ type: NSEvent.EventType, _ point: CGPoint) {
+                    let event = NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: point),
+                        modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+                    panel.sendEvent(event)
+                }
+                let end = CGPoint(x: start.x + movement.x, y: start.y + movement.y)
+                send(.leftMouseDown, start)
+                precondition(panel.firstResponder is BarResizeHandleResponder, "handle missed on \(edge)")
+                send(.leftMouseDragged, end)
+                pump()
+                let expected = edge.frame(height: settings.barHeight + delta, cardWidth: settings.cardWidth + delta, in: screen)
+                precondition(panel.frame == expected && view.frame.size == expected.size, "drag \(edge) \(panel.frame) expected \(expected)")
+                if cancel { panel.firstResponder?.cancelOperation(nil) }
+                send(.leftMouseUp, end)
+                pump()
+                precondition(panel.frame == (cancel ? original : expected))
+                precondition(!(panel.firstResponder is BarResizeHandleResponder))
+                precondition(panel.frame == edge.frame(height: settings.barHeight, cardWidth: settings.cardWidth, in: screen))
+            }
+            snapshot("")
+            drag(900, cancel: true)
+            drag(58, cancel: true)
+            drag(35)
+            precondition(settings.barHeight == (edge.vertical ? 340 : 375))
+            precondition(settings.cardWidth == (edge.vertical ? 263 : 228))
+            drag(-550)
+            precondition(edge.vertical ? settings.cardWidth == 100 : settings.barHeight == 200)
+            settings.cardWidth = 100
+            settings.barHeight = 200
+            pump()
+            precondition(panel.frame == edge.frame(height: 200, cardWidth: 100, in: screen))
+            snapshot("-min")
+            if edge == .right {
+                store.pickingApps = true
+                pump()
+                snapshot("-picker")
+                store.pickingApps = false
+                store.barInputMode = .search
+                store.searchText = "Clip"
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.36))
+                snapshot("-search")
+                store.searchText = ""
+                store.barInputMode = .cards
+                pump()
+            }
+            drag(38)
+            controller.hide(immediate: true)
+            controller.show(immediate: true)
+            pump()
+            precondition(panel.frame == edge.frame(height: 238, cardWidth: 138, in: screen))
+            settings.barHeight = 330
+            settings.cardWidth = 180
+            pump()
+            precondition(panel.frame == edge.frame(height: 330, cardWidth: 180, in: screen))
+            snapshot("-180")
             controller.hide(immediate:true)
+            settings.barHeight = 340
+            settings.cardWidth = 228
             print(edge, panel.frame)
         }
     }

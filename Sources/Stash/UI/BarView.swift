@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BarView: View {
     let searchBridge: BarSearchFieldBridge
+    weak var controller: BarWindowController?
     @CPState private var trackingStrip = false
     @Bindable private var store = ClipboardStore.shared
     @Bindable private var settings = Settings.shared
@@ -25,21 +26,33 @@ struct BarView: View {
             panelBackground
         }
         .overlay(alignment: .top) {
-            VStack(spacing: 0) {
-                topBar
-                if store.pickingApps { AppPicker() } else { strip }
+            GeometryReader { bounds in
+                let narrow = vertical && bounds.size.width < 212
+                VStack(spacing: 0) {
+                    topBar(narrow: narrow)
+                    if narrow && !searchIsActive {
+                        ClipTypeFilterBar().padding(.horizontal, 12)
+                    }
+                    if store.pickingApps {
+                        AppPicker(compact: vertical && bounds.size.width < 400)
+                    } else {
+                        strip
+                    }
+                }
             }
         }
-        .overlay(alignment: settings.panelEdge == .top ? .bottom : .top) {
-            if !vertical {
+        .overlay(alignment: handleAlignment) {
             BarResizeHandle(
-                accessibilityValue: CGFloat(settings.barHeight),
-                onBegin: AppController.shared.beginBarResize,
-                onChange: AppController.shared.updateBarResize,
-                onEnd: AppController.shared.endBarResize,
-                onCancel: AppController.shared.cancelBarResize,
-                onAccessibilityAdjustment: AppController.shared.adjustBarHeight)
-            }
+                vertical: vertical,
+                accessibilityValue: vertical ? settings.cardWidth : settings.barHeight,
+                onBegin: { controller?.beginBarResize(at: $0) },
+                onChange: { controller?.updateBarResize(at: $0) },
+                onEnd: { controller?.endBarResize(at: $0) },
+                onCancel: { controller?.cancelBarResize() },
+                onAccessibilityAdjustment: { controller?.adjustBarSize(by: $0) })
+        }
+        .onChange(of: CGSize(width: settings.cardWidth, height: settings.barHeight)) {
+            controller?.refreshSize()
         }
         .clipShape(RoundedCorners(radius: Theme.cornerRadius, corners: corners))
         .environment(\.colorScheme, settings.liquidGlass && settings.glassTransparency > 0 && !reduced ? .dark : systemScheme)
@@ -47,6 +60,14 @@ struct BarView: View {
     }
 
     private var vertical: Bool { settings.panelEdge.vertical }
+    private var handleAlignment: Alignment {
+        switch settings.panelEdge {
+        case .bottom: return .top
+        case .top: return .bottom
+        case .left: return .trailing
+        case .right: return .leading
+        }
+    }
     private var corners: RectCorner {
         switch settings.panelEdge {
         case .bottom: return [.topLeft, .topRight]
@@ -68,26 +89,31 @@ struct BarView: View {
             .padding(attachedEdge, -Theme.cornerRadius)
     }
 
-    private var topBar: some View {
+    private func topBar(narrow: Bool) -> some View {
         HStack(spacing: 6) {
             // The two builds sync through different systems: the App Store build uses
             // CloudKit, everything else uses iCloud Drive. Gate the button on whichever
             // one this build actually drives.
-            #if MAS
-            if settings.cloudKitSync { syncButton }
-            #else
-            if settings.iCloudSync { syncButton }
-            #endif
-            searchIndicator
-            if !vertical || !searchIsActive { ClipTypeFilterBar() }
-            if vertical && searchIsActive { Spacer(minLength: 0) }
+            if !narrow || !searchIsActive {
+                #if MAS
+                if settings.cloudKitSync { syncButton }
+                #else
+                if settings.iCloudSync { syncButton }
+                #endif
+            }
+            searchIndicator(narrow: narrow)
+            if vertical && (searchIsActive || narrow) {
+                Spacer(minLength: 0)
+            } else {
+                ClipTypeFilterBar()
+            }
             if !vertical && store.multiSelectedIDs.count > 1 {
                 bulkDeleteButton
             }
             if !vertical && store.hasUndoableDeletion {
                 undoButton
             }
-            moreMenu
+            if !narrow || !searchIsActive { moreMenu }
         }
         .padding(.horizontal, vertical ? 10 : 16)
         .frame(height: 54)
@@ -105,20 +131,21 @@ struct BarView: View {
         .help(settings.iCloudSync ? "Đang đồng bộ iCloud" : "Bật đồng bộ iCloud")
     }
 
-    private var searchIndicator: some View {
+    private func searchIndicator(narrow: Bool) -> some View {
         HStack(spacing: searchIsActive ? 6 : 0) {
-            Button {
-                store.pickingApps = false
-                store.barInputMode = .search
-                _ = searchBridge.focusAtEnd()
-            } label: {
-                Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(searchIsActive ? Theme.chromeTextPrimary : Theme.chromeTextSecondary)
-                .frame(width:22,height:26)
-                .contentShape(Rectangle())
-            }.buttonStyle(.plain).focusEffectDisabled().accessibilityLabel("Tìm trong bảng nhớ tạm")
-
+            if !narrow || !searchIsActive {
+                Button {
+                    store.pickingApps = false
+                    store.barInputMode = .search
+                    _ = searchBridge.focusAtEnd()
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(searchIsActive ? Theme.chromeTextPrimary : Theme.chromeTextSecondary)
+                    .frame(width:22,height:26)
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).focusEffectDisabled().accessibilityLabel("Tìm trong bảng nhớ tạm")
+            }
             // Kept mounted even in the compact state: the key monitor can
             // focus it synchronously and return the same first key event, so
             // type-anywhere search never loses a character.
@@ -131,7 +158,7 @@ struct BarView: View {
                 onCancel: { AppController.shared.cancelBarSearchOrHide() },
                 onMoveSelection: { store.moveSelection(by: vertical ? -$0 : $0) }
             )
-            .frame(minWidth: searchIsActive ? 120 : 0,
+            .frame(minWidth: searchIsActive ? (vertical ? 36 : 120) : 0,
                    idealWidth: searchIsActive ? 180 : 0,
                    maxWidth: searchIsActive ? 260 : 0,
                    alignment: .leading)
@@ -229,7 +256,7 @@ struct BarView: View {
     /// leading edge instead would scroll the horizontal inset out of view.
     private static let stripStartID = "stripStart"
 
-    private var sideHeight: CGFloat { max(205, settings.barHeight - 124) }
+    private var sideHeight: CGFloat { settings.barHeight }
 
     private func card(_ item: ClipItem, index: Int) -> some View {
         ClipCardView(item:item, index:index, selected:store.isSelected(item.id))
@@ -246,7 +273,7 @@ struct BarView: View {
                     card(item, index:index)
                 }
             }
-            .padding(.vertical, 16)
+            .padding(BarResizeGeometry.sideInset)
             .frame(maxWidth:.infinity)
         } else {
             LazyHStack(spacing: Theme.cardSpacing) {
@@ -255,8 +282,7 @@ struct BarView: View {
                 }
             }
             .padding(.horizontal, Theme.cardStripHorizontalPadding)
-            .padding(.top, 8)
-            .padding(.bottom, 22)
+            .padding(.vertical, BarResizeGeometry.sideInset)
         }
     }
 
@@ -285,7 +311,7 @@ struct BarView: View {
                 let index: Int
                 if vertical {
                     let y = cursor.y >= 0 && cursor.y < rect.height ? cursor.y : rect.height/2
-                    let fromTop = (rect.maxY - y - 16 + Theme.cardSpacing/2) / (sideHeight + Theme.cardSpacing)
+                    let fromTop = (rect.maxY - y - BarResizeGeometry.sideInset + Theme.cardSpacing/2) / (sideHeight + Theme.cardSpacing)
                     index = items.count - 1 - Int(floor(fromTop))
                 } else {
                     index = Int(floor((rect.minX + anchor - Theme.cardStripHorizontalPadding + Theme.cardSpacing/2)/stride))

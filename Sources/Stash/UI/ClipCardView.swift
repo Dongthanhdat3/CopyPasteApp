@@ -48,7 +48,7 @@ struct ClipCardView: View {
       header
       body_
     }
-    .frame(width: Theme.cardWidth)
+    .frame(width: settings.panelEdge.vertical ? nil : Theme.cardWidth)
     .clipShape(RoundedRectangle(cornerRadius: Theme.cardCorner, style: .continuous))
     .background {
       if selected {
@@ -109,21 +109,28 @@ struct ClipCardView: View {
   private var header: some View {
     ZStack {
       headerColor
-      HStack(alignment: .center, spacing: 8) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(cardTypeLabel)
-            .minimumScaleFactor(0.82)
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Theme.headerText)
-          Text(item.createdAt.clipRelativeLong)
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.headerSubText)
+      GeometryReader { bounds in
+        let narrow = bounds.size.width < 180
+        HStack(alignment: .center, spacing: narrow ? 2 : 8) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(cardTypeLabel)
+              .minimumScaleFactor(0.82)
+              .font(.system(size: 14, weight: .semibold))
+              .foregroundStyle(Theme.headerText)
+            Text(narrow ? item.createdAt.clipRelative : item.createdAt.clipRelativeLong)
+              .minimumScaleFactor(0.84)
+              .font(.system(size: 11))
+              .foregroundStyle(Theme.headerSubText)
+          }
+          .lineLimit(1)
+          Spacer(minLength: 4)
+          appIconTile
+            .scaleEffect(narrow ? 0.55 : 1)
+            .frame(width: narrow ? 35 : 64)
         }
-        .lineLimit(1)
-        Spacer(minLength: 4)
-        appIconTile
+        .padding(.leading, narrow ? 9 : 14).padding(.trailing, narrow ? 0 : -5)
+        .frame(height: Theme.headerHeight)
       }
-      .padding(.leading, 14).padding(.trailing, -5)
     }
     .frame(height: Theme.headerHeight).clipped()
   }
@@ -219,7 +226,22 @@ struct ClipCardView: View {
       (Color(hex: item.colorHex ?? "") ?? Color.gray)
     case .image: imageCanvas
     case .file:
-      if showsImage { imageCanvas } else { fileContent }
+      if showsImage {
+        imageCanvas
+      } else {
+        GeometryReader { proxy in
+          if proxy.size.height < 60 {
+            let name = item.fileURLs.first.flatMap(URL.init(string:))?.lastPathComponent
+            Text(item.customTitle ?? name ?? item.displayTitle)
+              .font(.system(size: 12, weight: .medium))
+              .foregroundStyle(Theme.cardTextPrimary)
+              .lineLimit(2).truncationMode(.middle)
+              .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+          } else {
+            fileContent
+          }
+        }.clipped()
+      }
     case .link, .text, .richText, .table:
       if let link {
         WebTile(

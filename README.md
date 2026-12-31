@@ -1,4 +1,4 @@
-# Sixtwo Stash 1.31
+# Sixtwo Stash 1.32
 
 Trình quản lý lịch sử sao chép cho macOS.
 

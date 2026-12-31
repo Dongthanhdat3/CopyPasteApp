@@ -55,11 +55,6 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
     private static let showDuration: TimeInterval = 0.22
     private static let hideDuration: TimeInterval = 0.16
 
-    private static var contentBottomExtension: CGFloat {
-        if #available(macOS 26.0, *) { return Theme.cornerRadius }
-        return 0
-    }
-
     init(moveToActiveSpace: Bool = false) {
         let panel = BarPanel(
             contentRect: NSRect(x: 0, y: 0, width: 800, height: 360),
@@ -84,7 +79,11 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
         // Without this a stray close() would deallocate the panel and leave `window`
         // nil, which is another way to never show the bar again.
         panel.isReleasedWhenClosed = false
-        let content = NSHostingView(rootView: BarView(searchBridge: searchBridge))
+        super.init(window: panel)
+        // Only the backdrop extends beyond the attached edge (in BarView).
+        // Keep the strip and the resize handle inside the actual hit-test area.
+        let content = NSHostingView(rootView: BarView(searchBridge: searchBridge, controller: self))
+        content.sizingOptions = []
         if #available(macOS 26.0, *) {
             let glassContent = NSView()
             content.translatesAutoresizingMaskIntoConstraints = false
@@ -93,8 +92,7 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
                 content.leadingAnchor.constraint(equalTo: glassContent.leadingAnchor),
                 content.trailingAnchor.constraint(equalTo: glassContent.trailingAnchor),
                 content.topAnchor.constraint(equalTo: glassContent.topAnchor),
-                content.bottomAnchor.constraint(equalTo: glassContent.bottomAnchor,
-                                                constant: -Theme.cornerRadius),
+                content.bottomAnchor.constraint(equalTo: glassContent.bottomAnchor),
             ])
 
             // The backdrop is separate from the interactive strip, so the
@@ -104,7 +102,6 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
         } else {
             panel.contentView = content
         }
-        super.init(window: panel)
         panel.delegate = self
         NSWorkspace.shared.notificationCenter.addObserver(self, selector:#selector(spaceChanged),
             name:NSWorkspace.activeSpaceDidChangeNotification, object:nil)
@@ -221,8 +218,7 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
             targetVisibleFrame = screen.visibleFrame
             let frame = edge.frame(height:Settings.shared.barHeight,cardWidth:Settings.shared.cardWidth,in:screen.visibleFrame)
             panel.setFrame(frame,display:false)
-            panel.contentView?.frame = BarResizeGeometry.presentedContentFrame(
-                panelSize:frame.size,bottomExtension:Self.contentBottomExtension)
+            panel.contentView?.frame = NSRect(origin: .zero, size: frame.size)
         }
         if absent {
             panel.contentView?.layer?.removeAllAnimations()
@@ -283,9 +279,7 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
         // flew across the bezel. A view clipped to the window can never escape it.
         if panel.frame != onScreen { panel.setFrame(onScreen, display: false) }
         guard let content = panel.contentView else { return }
-        let bottomExtension = Self.contentBottomExtension
-        let resting = BarResizeGeometry.presentedContentFrame(
-            panelSize: onScreen.size, bottomExtension: bottomExtension)
+        let resting = NSRect(origin: .zero, size: onScreen.size)
         content.autoresizingMask = []
         let token = beginTransition()
         let direct = immediate || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -337,6 +331,7 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
                 content.frame = resting
                 content.alphaValue = 1
                 self.phase = .shown
+                self.refreshSize()
                 // During Space changes the window server may not grant key focus
                 // on the first orderFront. Respect an intentional outside click.
                 if panel.isVisible, !panel.isKeyWindow, !AppController.shared.nativePaste.active,
@@ -376,9 +371,7 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
             phase = .hidden
             return
         }
-        let down = edge.hidden(BarResizeGeometry.presentedContentFrame(
-            panelSize: panel.frame.size, bottomExtension: Self.contentBottomExtension
-        ))
+        let down = edge.hidden(NSRect(origin: .zero, size: panel.frame.size))
 
         let finish: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
@@ -423,60 +416,60 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
         searchBridge.resign()
     }
 
-    func beginBarResize(at screenPoint: NSPoint) {
-        guard phase == .shown,
-              resizeSession == nil,
-              let panel = window,
-              let visibleFrame = targetVisibleFrame else { return }
-        resizeSession = BarResizeSession(
-            initialPanelHeight: panel.frame.height,
-            initialScreenY: edge.resizeY(screenPoint.y),
-            visibleFrame: visibleFrame
-        )
+    func refreshSize() {
+        guard phase == .shown, resizeSession == nil, let screen = targetVisibleFrame,
+              edge == Settings.shared.panelEdge else { return }
+        applyResizeFrame(edge.frame(height: Settings.shared.barHeight,
+                                    cardWidth: Settings.shared.cardWidth, in: screen))
     }
 
-    func updateBarResize(at screenPoint: NSPoint) {
-        guard phase == .shown, let resizeSession else { return }
-        applyResizeFrame(resizeSession.frame(atScreenY: edge.resizeY(screenPoint.y)))
+    func beginBarResize(at point: NSPoint) {
+        guard phase == .shown, resizeSession == nil, let panel = window,
+              let screen = targetVisibleFrame else { return }
+        resizeSession = BarResizeSession(edge: edge, initialFrame: panel.frame,
+                                         start: point, screen: screen)
     }
 
-    func endBarResize(at screenPoint: NSPoint) {
+    func updateBarResize(at point: NSPoint) {
         guard phase == .shown, let resizeSession else { return }
-        let frame = resizeSession.frame(atScreenY: edge.resizeY(screenPoint.y))
-        let persistedHeight = resizeSession.finalPersistedHeight(atScreenY: edge.resizeY(screenPoint.y))
-        self.resizeSession = nil
-        applyResizeFrame(frame)
-        Settings.shared.barHeight = persistedHeight
+        applyResizeFrame(resizeSession.frame(at: point))
+    }
+
+    func endBarResize(at point: NSPoint) {
+        guard phase == .shown, let resizeSession else { return }
+        commitResize(resizeSession.frame(at: point))
     }
 
     func cancelBarResize() {
         guard let resizeSession else { return }
         self.resizeSession = nil
         guard phase == .shown else { return }
-        applyResizeFrame(resizeSession.cancelledFrame)
+        applyResizeFrame(resizeSession.initialFrame)
     }
 
-    func adjustBarHeight(by delta: CGFloat) {
-        guard phase == .shown,
-              resizeSession == nil,
-              let panel = window,
-              let visibleFrame = targetVisibleFrame else { return }
-        let requested = Double(panel.frame.height + delta)
-        let frame = BarResizeGeometry.panelFrame(for: requested, in: visibleFrame)
+    func adjustBarSize(by delta: CGFloat) {
+        guard resizeSession == nil else { return }
+        beginBarResize(at: .zero)
+        guard let resizeSession else { return }
+        commitResize(resizeSession.frame(adjustingBy: delta))
+    }
+
+    private func commitResize(_ frame: NSRect) {
+        resizeSession = nil
         applyResizeFrame(frame)
-        Settings.shared.barHeight = Double(frame.height)
+        if edge.vertical {
+            Settings.shared.cardWidth = frame.width - 2 * BarResizeGeometry.sideInset
+        } else {
+            Settings.shared.barHeight = frame.height
+        }
     }
 
     private func applyResizeFrame(_ frame: NSRect) {
         guard let panel = window, let content = panel.contentView,
-              frame.width > 0, frame.height > 0 else { return }
-        var positioned = frame
-        if let vf = targetVisibleFrame, edge == .top { positioned.origin.y = vf.maxY - frame.height }
-        panel.setFrame(positioned, display: true)
-        content.frame = BarResizeGeometry.presentedContentFrame(
-            panelSize: frame.size,
-            bottomExtension: Self.contentBottomExtension
-        )
+              frame.width > 0, frame.height > 0, frame != panel.frame else { return }
+        panel.setFrame(frame, display: false)
+        content.frame = NSRect(origin: .zero, size: frame.size)
+        panel.invalidateCursorRects(for: content)
     }
 
     func windowDidResignKey(_ notification: Notification) {

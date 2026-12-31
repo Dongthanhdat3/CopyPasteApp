@@ -298,26 +298,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ClipboardStore.shared.setICloudSync(enabling)
     }
 
-    func beginBarResize(at screenPoint: NSPoint) {
-        barController?.beginBarResize(at: screenPoint)
-    }
-
-    func updateBarResize(at screenPoint: NSPoint) {
-        barController?.updateBarResize(at: screenPoint)
-    }
-
-    func endBarResize(at screenPoint: NSPoint) {
-        barController?.endBarResize(at: screenPoint)
-    }
-
-    func cancelBarResize() {
-        barController?.cancelBarResize()
-    }
-
-    func adjustBarHeight(by delta: CGFloat) {
-        barController?.adjustBarHeight(by: delta)
-    }
-
     static func restart() {
         let path = Bundle.main.bundlePath
         let task = Process()

@@ -13,13 +13,14 @@ protocol BarResizeHandleResponder: AnyObject {
     var isTrackingDrag: Bool { get }
 }
 
-/// An invisible full-width drag target for resizing the Paste Bar vertically.
+/// An invisible drag target along the exposed edge of the Paste Bar.
 ///
 /// Drag callbacks use AppKit's global screen coordinate space so the owner can
 /// keep its resize geometry independent of the handle's position in SwiftUI.
 @MainActor
 struct BarResizeHandle: View {
 
+    private let vertical: Bool
     private let accessibilityValue: CGFloat?
     private let onBegin: (NSPoint) -> Void
     private let onChange: (NSPoint) -> Void
@@ -28,6 +29,7 @@ struct BarResizeHandle: View {
     private let onAccessibilityAdjustment: (CGFloat) -> Void
 
     init(
+        vertical: Bool,
         accessibilityValue: CGFloat? = nil,
         onBegin: @escaping (NSPoint) -> Void,
         onChange: @escaping (NSPoint) -> Void,
@@ -35,6 +37,7 @@ struct BarResizeHandle: View {
         onCancel: @escaping () -> Void,
         onAccessibilityAdjustment: @escaping (CGFloat) -> Void
     ) {
+        self.vertical = vertical
         self.accessibilityValue = accessibilityValue
         self.onBegin = onBegin
         self.onChange = onChange
@@ -45,29 +48,32 @@ struct BarResizeHandle: View {
 
     var body: some View {
         BarResizeHandleRepresentable(
-            accessibilityValue: accessibilityValue,
+            vertical: vertical, accessibilityValue: accessibilityValue,
             callbacks: .init(
                 onBegin: onBegin,
                 onChange: onChange,
                 onEnd: onEnd,
                 onCancel: onCancel,
                 onAccessibilityAdjustment: onAccessibilityAdjustment))
-        .frame(maxWidth: .infinity).frame(height: 11)
+        .frame(width: vertical ? 11 : nil, height: vertical ? nil : 11)
+        .frame(maxWidth: vertical ? nil : .infinity, maxHeight: vertical ? .infinity : nil)
+        .id(vertical)
     }
 }
 
 @MainActor
 private struct BarResizeHandleRepresentable: NSViewRepresentable {
+    let vertical: Bool
     let accessibilityValue: CGFloat?
     let callbacks: BarResizeHandleView.Callbacks
 
     func makeNSView(context: Context) -> BarResizeHandleView {
-        BarResizeHandleView(callbacks: callbacks, accessibilityValue: accessibilityValue)
+        BarResizeHandleView(vertical: vertical, callbacks: callbacks, accessibilityValue: accessibilityValue)
     }
 
     func updateNSView(_ nsView: BarResizeHandleView, context: Context) {
         nsView.callbacks = callbacks
-        nsView.accessibilityHeight = accessibilityValue
+        nsView.accessibilitySize = accessibilityValue
     }
 }
 
@@ -83,8 +89,10 @@ private final class BarResizeHandleView: NSView, BarResizeHandleResponder {
         let onAccessibilityAdjustment: (CGFloat) -> Void
     }
 
+    let vertical: Bool
+    private var resizeCursor: NSCursor { vertical ? .resizeLeftRight : .resizeUpDown }
     var callbacks: Callbacks
-    var accessibilityHeight: CGFloat? {
+    var accessibilitySize: CGFloat? {
         didSet { updateAccessibilityValue() }
     }
 
@@ -96,17 +104,21 @@ private final class BarResizeHandleView: NSView, BarResizeHandleResponder {
     // only become one for the duration of a drag (mouseDown sets the flag
     // before asking the window for focus).
     override var acceptsFirstResponder: Bool { isTrackingDrag }
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 11) }
+    override var intrinsicContentSize: NSSize {
+        vertical ? NSSize(width: 11, height: NSView.noIntrinsicMetric)
+                 : NSSize(width: NSView.noIntrinsicMetric, height: 11)
+    }
 
-    init(callbacks: Callbacks, accessibilityValue: CGFloat?) {
+    init(vertical: Bool, callbacks: Callbacks, accessibilityValue: CGFloat?) {
+        self.vertical = vertical
         self.callbacks = callbacks
-        accessibilityHeight = accessibilityValue
+        accessibilitySize = accessibilityValue
         super.init(frame: NSRect(x: 0, y: 0, width: 1, height: 11))
 
         setAccessibilityElement(true)
         setAccessibilityRole(.slider)
-        setAccessibilityLabel(String(localized: "Resize Paste Bar"))
-        setAccessibilityHelp(String(localized: "Drag vertically, or increment and decrement in ten-point steps."))
+        setAccessibilityLabel(vertical ? "Chiều rộng thẻ" : "Chiều cao bảng nhớ tạm")
+        setAccessibilityHelp(vertical ? "Kéo ngang hoặc tăng giảm mỗi lần 10 điểm." : "Kéo dọc hoặc tăng giảm mỗi lần 10 điểm.")
         updateAccessibilityValue()
 
         NotificationCenter.default.addObserver(
@@ -126,7 +138,7 @@ private final class BarResizeHandleView: NSView, BarResizeHandleResponder {
 
     override func resetCursorRects() {
         super.resetCursorRects()
-        addCursorRect(bounds, cursor: .resizeUpDown)
+        addCursorRect(bounds, cursor: resizeCursor)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -134,7 +146,7 @@ private final class BarResizeHandleView: NSView, BarResizeHandleResponder {
         isTrackingDrag = true
         previousFirstResponder = window?.firstResponder
         window?.makeFirstResponder(self)
-        NSCursor.resizeUpDown.push()
+        resizeCursor.push()
         ownsResizeCursor = true
         callbacks.onBegin(screenPoint(for: event))
     }
@@ -226,7 +238,7 @@ private final class BarResizeHandleView: NSView, BarResizeHandleResponder {
     }
 
     private func updateAccessibilityValue() {
-        let value = accessibilityHeight.map { NSNumber(value: Double($0)) }
+        let value = accessibilitySize.map { NSNumber(value: Double($0)) }
         setAccessibilityValue(value)
     }
 }

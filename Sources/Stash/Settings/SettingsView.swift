@@ -187,7 +187,7 @@ private struct GeneralSettings: View {
                            in: BarResizeGeometry.minimumHeight...BarResizeGeometry.maximumHeight,
                            step: 10)
                     LabeledContent("Chiều rộng thẻ", value: String(localized: "\(Int(settings.cardWidth)) pt"))
-                    Slider(value: $settings.cardWidth, in: 180...560, step: 4)
+                    Slider(value: $settings.cardWidth, in: BarResizeGeometry.minimumWidth...BarResizeGeometry.maximumWidth, step: 4)
                 }
                 #if MAS
                 Text("Chọn một thẻ để sao chép rồi nhấn ⌘V để dán.")

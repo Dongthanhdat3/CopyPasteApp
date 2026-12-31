@@ -117,6 +117,7 @@ struct AppFilters: View {
 }
 
 struct AppPicker: View {
+    let compact: Bool
     @Bindable private var store = ClipboardStore.shared
     @CPState private var apps:[String] = []
     @CPState private var picks = Set<String>()
@@ -129,27 +130,33 @@ struct AppPicker: View {
     }
     var body:some View {
         VStack(spacing:10){
-            HStack {
-                Image(systemName:"magnifyingglass")
-                TextField("Tìm ứng dụng",text:$query).textFieldStyle(.plain).focused($focused)
-                    .onSubmit { if !picks.isEmpty {apply()} else if let first=results.first {picks.insert(first)} }
-                Button("Hủy"){store.pickingApps = false}.buttonStyle(.plain).foregroundStyle(Color.primary)
-                Button(picks.isEmpty ? "Thêm bộ lọc":"Thêm \(picks.count) ứng dụng"){apply()}.buttonStyle(.borderedProminent).disabled(picks.isEmpty)
+            let layout = compact ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout())
+            layout {
+                HStack {
+                    Image(systemName:"magnifyingglass")
+                    TextField(compact ? "Tìm" : "Tìm ứng dụng",text:$query).textFieldStyle(.plain).focused($focused)
+                        .onSubmit { if !picks.isEmpty {apply()} else if let first=results.first {picks.insert(first)} }
+                }
+                HStack {
+                    Button("Hủy"){store.pickingApps = false}.buttonStyle(.plain).foregroundStyle(Color.primary)
+                    Button(compact ? "Thêm" : (picks.isEmpty ? "Thêm bộ lọc":"Thêm \(picks.count) ứng dụng")){apply()}
+                        .buttonStyle(.borderedProminent).disabled(picks.isEmpty)
+                }
             }
             Divider()
             ScrollView {
-                LazyVGrid(columns:[GridItem(.adaptive(minimum:190), spacing:8)],spacing:6){
+                LazyVGrid(columns:[GridItem(compact ? .flexible(minimum: 0) : .adaptive(minimum:190), spacing:8)],spacing:6){
                     ForEach(results,id:\.self) {id in
                         let on = picks.contains(id)
                         Button {
                             if on {picks.remove(id)} else {picks.insert(id)}
                         } label:{
                             HStack(spacing:6) {
-                                Image(nsImage:AppIconProvider.icon(forBundleID:id)).resizable().frame(width:32,height:32)
+                                Image(nsImage:AppIconProvider.icon(forBundleID:id)).resizable().frame(width:compact ? 20 : 32,height:compact ? 20 : 32)
                                 Text(SourceDirectory.name(id)).lineLimit(1)
                                 Spacer(minLength:0)
                                 Image(systemName:on ? "checkmark.circle.fill":"circle").opacity(on ? 1:0.4)
-                            }.padding(.horizontal,8).frame(height:43)
+                            }.padding(.horizontal,compact ? 3 : 8).frame(height:43)
                                 .foregroundStyle(on ? Color.white:Color.primary)
                                 .background(on ? Theme.selection:Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:12))
                         }.buttonStyle(.plain).help(id)
@@ -157,8 +164,8 @@ struct AppPicker: View {
                 }
                 if results.isEmpty {Text("Không tìm thấy ứng dụng").foregroundStyle(.secondary).padding()}
             }
-        }.padding(14).background(.regularMaterial,in:RoundedRectangle(cornerRadius:20))
-            .padding(.horizontal,22).padding(.vertical,12)
+        }.padding(compact ? 5 : 14).background(.regularMaterial,in:RoundedRectangle(cornerRadius:20))
+            .padding(.horizontal,compact ? 12 : 22).padding(.vertical,12)
             .onAppear { apps=SourceDirectory.all(store);focused=true }
     }
 }
